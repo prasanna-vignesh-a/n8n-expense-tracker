@@ -1,0 +1,126 @@
+{
+  "name": "Automated Expense Tracker",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [{"mode": "everyMinute"}]
+        },
+        "filters": {
+          "includeSpamTrash": true,
+          "sender": "alerts@hdfcbank.bank.in"
+        }
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.3,
+      "position": [64, 0],
+      "id": "1bd9dee8-ed56-4bc1-b4ae-5171614c30c2",
+      "name": "Gmail Trigger",
+      "credentials": {
+        "gmailOAuth2": {"id": "", "name": "Gmail account"}
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a highly accurate financial data extraction assistant. Your job is to read the following bank alert email and extract the transaction details.\n\nRules:\n1. Extract the Date, Bank, Merchant Name, Amount, and Currency.\n2. Categorize the expense into ONE of the following strict categories: [Groceries, Dining, Utilities, Subscriptions, Transport, Shopping, Miscellaneous].\n3. Clean up the Merchant Name (e.g., turn \"POS*STARBUCKS #1234 NY\" into \"Starbucks\").\n4. Clean up the Bank Name from the sender details (e.g., turn \"HDFC Bank InstaAlerts <alerts@hdfcbank.net>\" into \"HDFC Bank\").\n5. Output ONLY a raw, valid JSON object. Do not include markdown formatting or conversational text.\n\nExpected JSON format:\n{\n  \"Date\": \"YYYY-MM-DD\",\n  \"Bank\": \"Cleaned Bank Name\",\n  \"Merchant\": \"Cleaned Merchant Name\",\n  \"Amount\": 12.50,\n  \"Currency\": \"USD\",\n  \"Category\": \"Dining\",\n  \"Type\": \"Debit or Credit\"\n}\n\nEmail Sender: {{ $json.From }}\nEmail Text: {{ $json.snippet }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [272, 0],
+      "id": "c646a0ce-797b-41bb-9191-ab56812de959",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {"options": {}},
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [304, 224],
+      "id": "14ea4db3-289c-4903-b1a6-38539c5ea825",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {"id": "", "name": "Google Gemini(PaLM) Api account"}
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "for (const item of $input.all()) {\n  try {\n    const parsedData = JSON.parse($input.first().json.output);\n    item.json = parsedData;\n  } catch (error) {\n    item.json.error = \"Could not parse AI output\";\n  }\n}\nreturn $input.all();"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [624, 0],
+      "id": "f7e73cbf-3c00-4f7b-a075-7b8fb78b94c8",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Transaction Tracker"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $json.Date }}",
+            "Bank": "={{ $json.Bank }}",
+            "Merchant": "={{ $json.Merchant }}",
+            "Amount": "={{ $json.Amount }}",
+            "Type": "={{ $json.Type }}",
+            "Original Subject": "={{ $json.Category }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {"id": "Date", "displayName": "Date", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true},
+            {"id": "Bank", "displayName": "Bank", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true},
+            {"id": "Merchant", "displayName": "Merchant", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true},
+            {"id": "Amount", "displayName": "Amount", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true},
+            {"id": "Type", "displayName": "Type", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true},
+            {"id": "Original Subject", "displayName": "Original Subject", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true}
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [832, 0],
+      "id": "3ad95a28-043f-4e8f-a2d5-915d993ee727",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {"id": "", "name": "Google Sheets account"}
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Gmail Trigger": {
+      "main": [[{"node": "AI Agent", "type": "main", "index": 0}]]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [[{"node": "AI Agent", "type": "ai_languageModel", "index": 0}]]
+    },
+    "AI Agent": {
+      "main": [[{"node": "Code in JavaScript", "type": "main", "index": 0}]]
+    },
+    "Code in JavaScript": {
+      "main": [[{"node": "Append row in sheet", "type": "main", "index": 0}]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "tags": []
+}
